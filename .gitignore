@@ -1,0 +1,28 @@
+# Maven / Build
+/target/
+*.class
+*.jar
+*.war
+*.ear
+
+# IDE / Editor
+.idea/
+*.iml
+.project
+.classpath
+.settings/
+.vscode/
+.DS_Store
+
+# Logs
+*.log
+
+# jqwik / テスト関連
+.jqwik-database
+
+# 生成物（解析結果・ドキュメント）
+facts.json
+irs.json
+/docs/
+
+

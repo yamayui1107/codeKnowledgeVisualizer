@@ -1,0 +1,213 @@
+# Implementation Plan
+
+- [ ] 1. プロジェクト構造とドメイン層のセットアップ
+  - [x] 1.1 Spring Boot 3.x + Java 17プロジェクトの初期化
+    - Gradle/Mavenプロジェクト作成
+    - 依存関係追加（JavaParser, jqwik, Jackson）
+    - パッケージ構造作成（domain/application/infrastructure/presentation）
+    - _Requirements: 8.1_
+  - [x] 1.2 ドメインエンティティの実装
+    - FactType, FactCategory列挙型
+    - SourceLocation, FactMetadata値オブジェクト
+    - Fact, ClassifiedFactエンティティ
+    - _Requirements: 1.6, 2.1_
+  - [x]* 1.3 Property 1: Fact抽出の完全性テスト（基本構造）
+    - **Property 1: Fact抽出の完全性**
+    - **Validates: Requirements 1.6**
+  - [x] 1.4 FactDataインターフェースと実装クラス
+    - StructureFactData, InvocationFactData
+    - DataFactData, BoundaryFactData, ConstraintFactData
+    - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5_
+  - [x] 1.5 FactGroup, IRエンティティの実装
+    - FactGroup（グループ名、責務、依存関係）
+    - IR（責務、振る舞い、意図、リスク、構成要素）
+    - Question値オブジェクト
+    - _Requirements: 3.1, 5.1_
+  - [x]* 1.6 Property 9: Factの言語非依存スキーマ準拠テスト
+    - **Property 9: Factの言語非依存スキーマ準拠**
+    - **Validates: Requirements 8.2, 8.3**
+
+- [x] 2. Checkpoint - ドメイン層の検証
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 3. 静的解析エンジン（Fact抽出）の実装
+  - [x] 3.1 JavaParserAdapterの基本実装
+    - LanguageParserPortインターフェース実装
+    - CompilationUnit解析の基盤
+    - ファイル走査とAST取得
+    - _Requirements: 1.1_
+  - [x] 3.2 StructureFactExtractorの実装
+    - パッケージ、クラス、インターフェース、列挙型の抽出
+    - Springアノテーション（@Service, @Repository, @Controller, @Component）の認識
+    - 継承関係、実装インターフェースの抽出
+    - _Requirements: 1.1, 1.7_
+  - [x]* 3.3 Property 1: 構造Fact抽出テスト
+    - **Property 1: Fact抽出の完全性（構造）**
+    - **Validates: Requirements 1.1, 1.7**
+  - [x] 3.4 InvocationFactExtractorの実装
+    - メソッド呼び出し、コンストラクタ呼び出し、static呼び出しの抽出
+    - 呼び出し元・呼び出し先の特定
+    - _Requirements: 1.2_
+  - [x]* 3.5 Property 1: 呼び出しFact抽出テスト
+    - **Property 1: Fact抽出の完全性（呼び出し）**
+    - **Validates: Requirements 1.2**
+  - [x] 3.6 DataFactExtractorの実装
+    - フィールド、メソッド引数、戻り値型の抽出
+    - JPAアノテーション（@Entity, @Column, @Id）の認識
+    - _Requirements: 1.3_
+  - [x]* 3.7 Property 1: データFact抽出テスト
+    - **Property 1: Fact抽出の完全性（データ）**
+    - **Validates: Requirements 1.3**
+  - [x] 3.8 BoundaryFactExtractorの実装
+    - JDBC/JPA操作の検出（EntityManager, JdbcTemplate, Repository継承）
+    - REST Client検出（RestTemplate, WebClient, @FeignClient）
+    - ファイルI/O、MQ操作の検出
+    - _Requirements: 1.4_
+  - [x]* 3.9 Property 1: 境界Fact抽出テスト
+    - **Property 1: Fact抽出の完全性（境界）**
+    - **Validates: Requirements 1.4**
+  - [x] 3.10 ConstraintFactExtractorの実装
+    - @Transactional、synchronized、@Lockの検出
+    - Bean Validationアノテーションの検出
+    - try-catch構造の検出
+    - _Requirements: 1.5_
+  - [x]* 3.11 Property 1: 制約Fact抽出テスト
+    - **Property 1: Fact抽出の完全性（制約）**
+    - **Validates: Requirements 1.5**
+
+- [x] 4. Checkpoint - Fact抽出の検証
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 5. Fact分類機能の実装
+  - [x] 5.1 RuleBasedFactClassifierの実装
+    - FactType → FactCategory マッピングルール
+    - 確信度スコア計算ロジック
+    - _Requirements: 2.1, 2.2_
+  - [x]* 5.2 Property 2: Fact分類の網羅性と確信度テスト
+    - **Property 2: Fact分類の網羅性と確信度**
+    - **Validates: Requirements 2.1, 2.2**
+  - [x] 5.3 分類結果のJSON出力機能
+    - ClassifiedFactのシリアライズ
+    - _Requirements: 2.3_
+  - [x]* 5.4 Property 3: 分類の再現可能性テスト
+    - **Property 3: 分類の再現可能性（冪等性）**
+    - **Validates: Requirements 2.4**
+
+- [x] 6. Checkpoint - Fact分類の検証
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 7. グルーピング機能の実装
+  - [x] 7.1 CallGraphの実装
+    - 呼び出しFactからグラフ構築
+    - 到達可能性分析
+    - _Requirements: 3.1_
+  - [x] 7.2 CallGraphBasedGrouperの実装
+    - エントリーポイント（Controller/Listener/Scheduled）の特定
+    - 到達可能性ベースのグルーピング
+    - 境界でのグループ分割
+    - _Requirements: 3.1, 3.2_
+  - [x] 7.3 グループ名称自動付与機能
+    - エントリーポイント名からの推測
+    - Entity名からの推測
+    - _Requirements: 3.3_
+  - [x] 7.4 グループ間依存関係の設定
+    - 呼び出しグラフからの依存関係抽出
+    - _Requirements: 3.4_
+  - [x]* 7.5 Property 4: グルーピングの完全性テスト
+    - **Property 4: グルーピングの完全性**
+    - **Validates: Requirements 3.1, 3.3, 3.4**
+
+- [x] 8. Checkpoint - グルーピングの検証
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 9. LLMサービス層の実装
+  - [x] 9.1 LLMServicePortインターフェースの定義
+    - summarize(), generateQuestions()メソッド
+    - _Requirements: 4.1, 4.2_
+  - [x] 9.2 OllamaAdapterの実装
+    - Ollama API呼び出し
+    - プロンプト構築（要約用、質問生成用）
+    - レスポンスパース
+    - _Requirements: 4.1, 4.2_
+  - [ ] 9.3 OpenAIAdapterの実装
+    - OpenAI API呼び出し
+    - _Requirements: 4.1, 4.2_
+  - [ ] 9.4 ClaudeAdapterの実装
+    - Claude API呼び出し
+    - _Requirements: 4.1, 4.2_
+  - [x] 9.5 LLM設定とプロバイダー切り替え
+    - application.yml設定
+    - @ConditionalOnPropertyによる切り替え
+    - _Requirements: 4.1_
+  - [x]* 9.6 Property 5: 質問生成の完全性テスト
+    - **Property 5: 質問生成の完全性**
+    - **Validates: Requirements 4.2, 4.4**
+
+- [x] 10. Checkpoint - LLMサービスの検証
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 11. IR生成機能の実装
+  - [x] 11.1 IRGeneratorの実装
+    - FactGroupからIRへの変換
+    - Factベース情報（components, boundaries, constraints）の抽出
+    - LLM生成情報（responsibility, behavior, intent, risks）の統合
+    - _Requirements: 5.1, 4.3_
+  - [x]* 11.2 Property 6: Factと解釈の分離テスト
+    - **Property 6: Factと解釈の分離**
+    - **Validates: Requirements 4.3**
+  - [x]* 11.3 Property 7: IRの完全性テスト
+    - **Property 7: IRの完全性**
+    - **Validates: Requirements 5.1**
+  - [x] 11.4 IRのJSONシリアライズ/デシリアライズ
+    - Jackson設定
+    - LocalDateTime、enum対応
+    - _Requirements: 5.4, 5.5_
+  - [x]* 11.5 Property 8: IRシリアライズのラウンドトリップテスト
+    - **Property 8: IRシリアライズのラウンドトリップ**
+    - **Validates: Requirements 5.4, 5.5**
+
+- [x] 12. Checkpoint - IR生成の検証
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 13. ストレージ層の実装
+  - [x] 13.1 JsonFileFactRepositoryの実装
+    - Factの保存・読み込み
+    - ファイルパスによる検索
+    - _Requirements: 2.3_
+  - [x] 13.2 JsonFileIRRepositoryの実装
+    - IRの保存・読み込み
+    - _Requirements: 5.4_
+  - [x]* 13.3 ストレージ層のユニットテスト
+    - 保存・読み込みの検証
+    - _Requirements: 2.3, 5.4_
+
+- [x] 14. CLIインターフェースの実装
+  - [x] 14.1 AnalyzerCLIの実装
+    - ソースディレクトリ指定
+    - 出力ディレクトリ指定
+    - LLMプロバイダー選択
+    - _Requirements: 1.1_
+  - [x] 14.2 解析パイプラインの統合
+    - Fact抽出 → 分類 → グルーピング → LLM意味づけ → IR生成
+    - 進捗表示
+    - _Requirements: 1.1, 2.1, 3.1, 4.1, 5.1_
+  - [x]* 14.3 CLIの統合テスト
+    - サンプルJavaプロジェクトでのE2Eテスト
+    - _Requirements: 1.1_
+
+- [x] 15. Final Checkpoint - 全体検証
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [ ] 16. IRベースドキュメント生成とナレッジ連携（将来フェーズ）
+  - [ ] 16.1 IRDocumentExporterの設計・実装
+    - IR + Fact から Markdown ドキュメント（group-*.md）を生成
+    - CLI サブコマンド（例: `export-docs`）の追加
+    - _Requirements: 5.1, 5.2_
+  - [ ] 16.2 LLMを用いたドキュメント整形ロジックの検討
+    - IR の responsibility / questions / components を入力とした章立てテキスト生成
+    - Fact 由来情報と LLM 生成文の分離方針の明文化
+    - _Requirements: 4.1, 4.3_
+  - [ ] 16.3 Difyナレッジベース向け変換・登録フローの設計
+    - Markdown ドキュメントを Dify にアップロードする運用案
+    - 将来の API 連携（title/content/metadata）設計
+    - _Requirements: 5.2, 7.1, 7.2_
