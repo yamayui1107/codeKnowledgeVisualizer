@@ -1,5 +1,8 @@
 package com.ksk.codeKnowledgeVisualizer.domain.valueobject;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
+
 import lombok.Builder;
 import lombok.Value;
 
@@ -8,10 +11,16 @@ import lombok.Value;
  */
 @Value
 @Builder
+@JsonDeserialize(builder = MethodReference.MethodReferenceBuilder.class)
 public class MethodReference {
 
     String className;
     String methodName;
+
+    @JsonPOJOBuilder(withPrefix = "")
+    public static class MethodReferenceBuilder {
+    }
 }
+
 
 

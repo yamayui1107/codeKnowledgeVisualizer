@@ -20,6 +20,7 @@ import com.ksk.codeKnowledgeVisualizer.domain.repository.FactRepository;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -39,8 +40,23 @@ public class JsonFileFactRepository implements FactRepository {
     // メモリキャッシュ（簡易実装）
     private final Map<String, Fact> cache = new ConcurrentHashMap<>();
 
-    public JsonFileFactRepository(@Value("${storage.fact.path:facts.json}") String path) {
-        this.storagePath = Path.of(path);
+    /**
+     * docs.root-dir プロパティ（デフォルト: "docs"）を基準に
+     * 解析結果 JSON を docs.root-dir/data/facts.json に保存する。
+     * <p>
+     * Spring から利用されるコンストラクタ。
+     * </p>
+     */
+    @Autowired
+    public JsonFileFactRepository(@Value("${docs.root-dir:docs}") String docsRootDir) {
+        this(Path.of(docsRootDir, "data", "facts.json"));
+    }
+
+    /**
+     * テストなどで任意のパスに保存したい場合に利用するコンストラクタ。
+     */
+    public JsonFileFactRepository(Path storagePath) {
+        this.storagePath = storagePath;
         this.objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
         loadAll();
     }

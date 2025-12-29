@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.ksk.codeKnowledgeVisualizer.application.port.output.LLMServicePort;
 import com.ksk.codeKnowledgeVisualizer.domain.entity.FactGroup;
+import com.ksk.codeKnowledgeVisualizer.domain.entity.IR;
 import com.ksk.codeKnowledgeVisualizer.domain.valueobject.Question;
 import com.ksk.codeKnowledgeVisualizer.domain.valueobject.QuestionCategory;
 import com.ksk.codeKnowledgeVisualizer.domain.valueobject.QuestionPriority;
@@ -66,6 +67,17 @@ public class OllamaAdapter implements LLMServicePort {
         return List.of(q);
     }
 
+    @Override
+    public String formatIrDocumentation(IR ir, String baseMarkdown) {
+        String prompt = buildIrDocumentationPrompt(ir, baseMarkdown);
+        return callOllama(prompt);
+    }
+
+    @Override
+    public String summarizeCodeSnippet(String snippetContext) {
+        return callOllama(snippetContext);
+    }
+
     private String callOllama(String prompt) {
         OllamaRequest request = new OllamaRequest(model, prompt, false);
 
@@ -116,6 +128,44 @@ public class OllamaAdapter implements LLMServicePort {
                 String.join(",", group.getBoundaryTypes()),
                 String.join(",", group.getEntityNames())
         );
+    }
+
+    private String buildIrDocumentationPrompt(IR ir, String baseMarkdown) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("""
+                あなたは既存システムの後任エンジニア向けに技術ドキュメントを整形するアシスタントです。
+                以下の制約を必ず守ってください。
+
+                - Fact や IR に含まれる事実（クラス名・メソッド名・パラメータ名・境界種別など）を勝手に変更したり、新しい事実を捏造しないこと。
+                - 与えられた Markdown（baseMarkdown）の情報をベースに、章立てや文章を読みやすく整えることに専念すること。
+                - 重要な情報を削除しないこと。
+
+                次の IR 情報とベース Markdown を元に、日本語で読みやすい Markdown ドキュメントを出力してください。
+                出力は Markdown 本文のみとし、説明やメタ情報は書かないでください。
+
+                """);
+
+        sb.append("IR 基本情報:\n");
+        sb.append("- ID: ").append(nullToEmpty(ir.getId())).append("\n");
+        sb.append("- Group ID: ").append(nullToEmpty(ir.getGroupId())).append("\n");
+        sb.append("- Name: ").append(nullToEmpty(ir.getName())).append("\n\n");
+
+        sb.append("意味情報:\n");
+        sb.append("- Responsibility: ").append(nullToEmpty(ir.getResponsibility())).append("\n");
+        sb.append("- Behavior: ").append(nullToEmpty(ir.getBehavior())).append("\n");
+        sb.append("- Intent: ").append(nullToEmpty(ir.getIntent())).append("\n");
+        sb.append("- Risks: ").append(ir.getRisks() != null ? String.join(", ", ir.getRisks()) : "").append("\n\n");
+
+        sb.append("ベース Markdown:\n");
+        sb.append("-----\n");
+        sb.append(baseMarkdown).append("\n");
+        sb.append("-----\n");
+
+        return sb.toString();
+    }
+
+    private String nullToEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     /**

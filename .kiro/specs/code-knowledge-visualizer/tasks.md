@@ -199,15 +199,54 @@
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 16. IRベースドキュメント生成とナレッジ連携（将来フェーズ）
-  - [ ] 16.1 IRDocumentExporterの設計・実装
-    - IR + Fact から Markdown ドキュメント（group-*.md）を生成
-    - CLI サブコマンド（例: `export-docs`）の追加
+  - [x] 16.1 IRDocumentExporterの設計・実装と CLI 統合
+    - IR + Fact から Markdown ドキュメント（`docs/group-*.md`）を生成
+    - 解析パイプライン完了後に自動でドキュメントを生成する CLI 実行フローの整備（`AnalyzerCLI` への統合）
+    - 既存の `facts.json` / `irs.json` からのみドキュメントを生成するサブコマンド（例: `export-docs`）の設計
     - _Requirements: 5.1, 5.2_
-  - [ ] 16.2 LLMを用いたドキュメント整形ロジックの検討
-    - IR の responsibility / questions / components を入力とした章立てテキスト生成
-    - Fact 由来情報と LLM 生成文の分離方針の明文化
+  - [x] 16.2 LLMを用いたドキュメント整形ユースケースの設計・実装
+    - IR の responsibility / behavior / intent / risks / questions / components を入力とした章立てテキスト生成テンプレート（セクション構成・プロンプトフォーマット）の定義
+    - IR ドキュメント整形用のユースケースインターフェース（例: `IRDocumentationLLMService`）を application 層に追加し、`formatIrDocument(IR ir, String baseMarkdown)` のようなメソッドを定義
+    - 上記インターフェースを実装するクラス（例: `LLMBackedIRDocumentationService`）を infrastructure 層に実装し、内部で `LLMServicePort` を利用して Markdown 本文を生成
+    - Fact 由来情報と LLM 生成文の分離方針（上書きしてはいけないフィールド、LLM 出力を格納する専用フィールド）のルールをコードコメントや README に明文化
+    - `IRDocumentExporter` に当ユースケースをオプションで呼び出す処理を組み込み、application.yml のフラグで有効/無効を切り替えられるようにする
     - _Requirements: 4.1, 4.3_
-  - [ ] 16.3 Difyナレッジベース向け変換・登録フローの設計
-    - Markdown ドキュメントを Dify にアップロードする運用案
-    - 将来の API 連携（title/content/metadata）設計
+  - [x] 16.3 Difyナレッジベース向け変換・登録フローの設計（API 連携前提）
+    - IR ベース Markdown ドキュメントを Dify ナレッジベース API に登録するフロー（API 呼び出し順序、リトライ方針など）の設計
+    - title / content / metadata のマッピング設計（IR / Index / Snippet それぞれに対するルール）と、IR フィールドからの具体的な対応表の作成
+    - IR 単位でのメタデータ（groupId, boundaryTypes, componentTypes, hasTransaction, hasExternalApi など）の設計とサンプル定義
+    - Dify 環境情報（baseUrl, apiKey, knowledgeBaseId など）を application.yml / application.properties から注入する設定方針の整理
+    - _Requirements: 5.2, 7.1, 7.2_
+  - [x] 16.3a Dify API クライアントおよび KnowledgeBase ポートの設計・実装
+    - Dify ナレッジベース登録を抽象化する Output Port（例: `KnowledgeBasePort`）の設計（registerDocument / bulkRegister など）
+    - 上記ポートの Dify 実装アダプタ（例: `DifyKnowledgeBaseAdapter`）の設計・実装（HTTP クライアント、認証ヘッダ、エラーハンドリング）
+    - Dify API のエラーを `SystemError` / `Result` モデル（LLMError / StorageError 等）にマッピングする戦略の定義
+    - _Requirements: 5.2, 7.1, 7.2_
+  - [x] 16.3b Dify 連携用 CLI コマンドの設計・実装
+    - 既存の `docs/`（group/index/snippets）を Dify に一括登録する CLI サブコマンド（例: `push-to-dify`）の設計
+    - 対象ナレッジベースやドキュメント種別（IR 概要 / Index / Snippet）を CLI オプションで切り替えられるようにする設計
+    - 登録結果・失敗件数・リトライ情報などのサマリを CLI 出力として表示する仕様の定義
+    - _Requirements: 5.2, 7.1, 7.2_
+  - [x] 16.4 構造化コードインデックス（レイヤーB）エクスポート機能の設計・実装
+    - Fact（Structure/Invocation/Data/Boundary/Constraint）・IR・CallGraph・FactGroup を入力として、クラス／フローの索引を生成する `CodeIndexExporter` の設計
+    - クラス索引ドキュメント（例: `docs/index/classes.md`）の構成定義（パッケージ名、クラス名、所属グループ、コンポーネント種別、主要境界など）
+    - フロー索引ドキュメント（例: `docs/index/flows.md`）の構成定義（エントリーポイント別の呼び出しフローと対応する IR ドキュメントリンク）
+    - CLI から索引ドキュメントを生成するサブコマンド／オプション（例: `export-index`）の設計
+    - _Requirements: 1.1, 1.2, 3.1, 5.2_
+  - [x] 16.5 コードスニペットドキュメント（レイヤーC）エクスポート機能の設計・実装
+    - `SourceLocation` とソースファイルを利用し、クラス／メソッド単位でコードをチャンク化して Markdown として出力する `CodeSnippetExporter` の設計
+    - スニペットドキュメントの構成（タイトル、メタデータ: filePath / className / methodName / 行範囲 / groupId / ComponentType / BoundaryType、コード本体）の定義
+    - 長大なクラス／メソッドに対する抜粋ポリシーと、元ソースへの誘導ルールの定義
+    - CLI からスニペットドキュメントを生成するフロー（例: 解析と同時、または別サブコマンド）の設計
+    - _Requirements: 1.1, 1.6, 5.2, 8.2_
+  - [x] 16.6 コードスニペット向け LLM 要約ユースケースの設計・実装（オプション）
+    - Fact / IR 情報とスニペットコードを入力に、クラス／メソッド単位の短い自然言語サマリを生成する `CodeSnippetLLMService` インターフェースを application 層に追加
+    - 上記インターフェースの実装クラス（例: `LLMBackedCodeSnippetService`）を infrastructure 層に実装し、内部で `LLMServicePort` または Dify 環境を通じて要約を生成
+    - サマリに含める情報の範囲（役割・入出力・副作用など）と、Fact そのものを LLM で生成しないための制約をプロンプトとコードコメントで具体化
+    - `CodeSnippetExporter` に当サービス呼び出しを組み込み、スニペット Markdown に「サマリ」セクションを付加する処理と、application 設定での ON/OFF 切り替えを実装
+    - _Requirements: 4.1, 4.3, 5.2_
+  - [x] 16.7 レイヤーA/B/C を統合した Dify ナレッジベース利用設計
+    - IR 概要（レイヤーA）、構造化インデックス（レイヤーB）、コードスニペット（レイヤーC）それぞれの役割と検索優先度の整理
+    - 共通メタデータ（system, groupId など）およびスニペット専用メタデータ（filePath, className, methodName, componentType, boundaryTypes など）の定義
+    - Dify での典型的な質問フロー（「API の処理全体を知りたい」「このメソッドの意味を知りたい」など）に対する検索・回答・参照のシナリオ設計
     - _Requirements: 5.2, 7.1, 7.2_

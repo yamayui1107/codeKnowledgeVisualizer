@@ -13,8 +13,11 @@ import java.util.UUID;
 
 import com.ksk.codeKnowledgeVisualizer.application.port.output.LLMServicePort;
 import com.ksk.codeKnowledgeVisualizer.application.port.output.LanguageParserPort;
+import com.ksk.codeKnowledgeVisualizer.application.usecase.CodeIndexExporter;
+import com.ksk.codeKnowledgeVisualizer.application.usecase.CodeSnippetExporter;
 import com.ksk.codeKnowledgeVisualizer.application.usecase.IRDocumentExporter;
 import com.ksk.codeKnowledgeVisualizer.application.usecase.IRGenerator;
+import com.ksk.codeKnowledgeVisualizer.application.usecase.KnowledgeBaseRegistrationService;
 import com.ksk.codeKnowledgeVisualizer.domain.entity.Fact;
 import com.ksk.codeKnowledgeVisualizer.domain.entity.FactGroup;
 import com.ksk.codeKnowledgeVisualizer.domain.entity.IR;
@@ -49,7 +52,7 @@ class AnalyzerCLITest {
     Path tempDir;
 
     @Test
-    void endToEndPipelineGeneratesIRs() throws Exception {
+    void endToEndPipelineGeneratesIRsAndExportsMarkdown() throws Exception {
         Path srcDir = createSampleJavaProject(tempDir);
 
         InMemoryFactRepository factRepository = new InMemoryFactRepository();
@@ -59,7 +62,13 @@ class AnalyzerCLITest {
         CallGraphBasedGrouper grouper = new CallGraphBasedGrouper();
         LLMServicePort llmService = new StubLlmService();
         IRGenerator irGenerator = new IRGenerator();
-        IRDocumentExporter exporter = new IRDocumentExporter(irRepository, factRepository);
+        Path docsDir = tempDir.resolve("docs");
+        IRDocumentExporter exporter = new IRDocumentExporter(irRepository, factRepository, Optional.empty());
+        KnowledgeBaseRegistrationService knowledgeBaseRegistrationService =
+                new KnowledgeBaseRegistrationService(irRepository, new NoopKnowledgeBasePort());
+        CodeIndexExporter codeIndexExporter =
+                new CodeIndexExporter(factRepository, irRepository, new RuleBasedFactClassifier(), new CallGraphBasedGrouper());
+        CodeSnippetExporter codeSnippetExporter = new CodeSnippetExporter(factRepository, irRepository, Optional.empty());
 
         AnalyzerCLI analyzerCLI = new AnalyzerCLI(
                 languageParser,
@@ -69,14 +78,27 @@ class AnalyzerCLITest {
                 llmService,
                 irGenerator,
                 irRepository,
-                exporter);
+                exporter,
+                knowledgeBaseRegistrationService,
+                codeIndexExporter,
+                codeSnippetExporter,
+                docsDir.toString());
 
-        // CLI 実行
-        analyzerCLI.run(srcDir.toString());
+        // CLI 実行（docs 出力先を明示指定）
+        analyzerCLI.run(srcDir.toString(), docsDir.toString());
 
         // IR が生成されていること
         List<IR> all = irRepository.findAll();
         assertThat(all).isNotEmpty();
+
+        // IR ドキュメントが出力されていること（docs/groups 配下）
+        Path groupsDir = docsDir.resolve("groups");
+        assertThat(Files.exists(groupsDir)).isTrue();
+        try (var paths = Files.list(groupsDir)) {
+            List<Path> files = paths.toList();
+            assertThat(files).isNotEmpty();
+            assertThat(files.get(0).getFileName().toString()).startsWith("group-");
+        }
     }
 
     private Path createSampleJavaProject(Path baseDir) throws IOException {
@@ -224,6 +246,29 @@ class AnalyzerCLITest {
                     .answered(false)
                     .build();
             return List.of(q);
+        }
+
+        @Override
+        public String formatIrDocumentation(IR ir, String baseMarkdown) {
+            // テスト用スタブ: ベース Markdown をそのまま返す
+            return baseMarkdown;
+        }
+
+        @Override
+        public String summarizeCodeSnippet(String snippetContext) {
+            // テスト用スタブ: 固定のサマリを返す
+            return "stub snippet summary";
+        }
+    }
+
+    /**
+     * KnowledgeBasePort の no-op 実装（integration テストでは外部連携を行わない）。
+     */
+    static class NoopKnowledgeBasePort implements com.ksk.codeKnowledgeVisualizer.application.port.output.KnowledgeBasePort {
+
+        @Override
+        public void registerDocument(com.ksk.codeKnowledgeVisualizer.domain.valueobject.KnowledgeDocument document) {
+            // no-op
         }
     }
 }

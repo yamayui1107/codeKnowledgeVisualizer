@@ -1,5 +1,8 @@
 package com.ksk.codeKnowledgeVisualizer.domain.valueobject;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
+
 import lombok.Builder;
 import lombok.Value;
 
@@ -8,6 +11,7 @@ import lombok.Value;
  */
 @Value
 @Builder
+@JsonDeserialize(builder = SourceLocation.SourceLocationBuilder.class)
 public class SourceLocation {
 
     String filePath;
@@ -15,6 +19,10 @@ public class SourceLocation {
     int endLine;
     String className;
     String methodName;
+
+    @JsonPOJOBuilder(withPrefix = "")
+    public static class SourceLocationBuilder {
+    }
 }
 
 

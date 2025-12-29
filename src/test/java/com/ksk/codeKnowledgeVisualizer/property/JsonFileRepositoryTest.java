@@ -28,7 +28,7 @@ class JsonFileRepositoryTest {
     @Label("FactRepositoryはFactの保存・読み込みができる")
     void factRepositoryCanSaveAndLoad() throws Exception {
         Path tempFile = Files.createTempFile("facts-", ".json");
-        FactRepository repo = new JsonFileFactRepository(tempFile.toString());
+        FactRepository repo = new JsonFileFactRepository(tempFile);
 
         Fact fact = Fact.builder()
                 .id("f1")
@@ -62,7 +62,7 @@ class JsonFileRepositoryTest {
     @Label("IRRepositoryはIRの保存・読み込みができる")
     void irRepositoryCanSaveAndLoad() throws Exception {
         Path tempFile = Files.createTempFile("irs-", ".json");
-        IRRepository repo = new JsonFileIRRepository(tempFile.toString());
+        IRRepository repo = new JsonFileIRRepository(tempFile);
 
         IR ir = IR.builder()
                 .id("ir1")
@@ -99,5 +99,6 @@ class JsonFileRepositoryTest {
         INSTANCE
     }
 }
+
 
 

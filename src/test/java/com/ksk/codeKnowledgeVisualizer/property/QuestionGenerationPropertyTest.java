@@ -98,6 +98,18 @@ class QuestionGenerationPropertyTest {
 
             return List.of(q1, q2);
         }
+
+        @Override
+        public String formatIrDocumentation(com.ksk.codeKnowledgeVisualizer.domain.entity.IR ir, String baseMarkdown) {
+            // このプロパティテストでは使用しないため、そのまま返す
+            return baseMarkdown;
+        }
+
+        @Override
+        public String summarizeCodeSnippet(String snippetContext) {
+            // このプロパティテストでは使用しないため、固定値を返す
+            return "snippet summary";
+        }
     }
 }
 

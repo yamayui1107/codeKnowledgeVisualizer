@@ -1328,17 +1328,21 @@ flowchart TD
 
 #### アプローチ
 
-1. **ファイルアップロード型**
-   - `docs/group-*.md` をそのまま Dify のナレッジソースとして登録。
-   - メタデータはファイル名や文中の YAML Front Matter で付与する。
+本システムからは **Dify 環境を外部サービスとして扱い、API 経由でナレッジ登録を行う** ことを前提とする。  
+（ファイルアップロードは開発・検証用の補助的な手段とする。）
 
-2. **API 連携型（将来拡張）**
-   - Dify の API に直接
-     - `title`: IR.name
-     - `content`: Markdown（または `embeddingText` を含むテキスト）
+1. **API 連携型（主経路）**
+   - Dify のナレッジベース API に対して、以下を JSON で送信するクライアントを実装する：
+     - `title`: IR.name（なければ groupId）
+     - `content`: IRDocumentExporter / CodeIndexExporter / CodeSnippetExporter が生成した Markdown 全文
      - `metadata`:
        - `groupId`, `boundaryTypes`, `entryPoints`, `componentTypes`, `systemName` など
-   - を送信し、ナレッジとして登録する。
+   - Dify 側の「ナレッジベース ID」「API ベース URL」「API キー」などは application.properties / application.yml で外部設定する。
+   - エラーハンドリング（レートリミット、認証エラー、一時的なネットワークエラー）は `SystemError` / `Result` モデルに準拠して扱う。
+
+2. **ファイルアップロード型（補助的）**
+   - `docs/group-*.md` などを Dify の管理画面から手動アップロードする運用も許容する。
+   - メタデータはファイル名や文中の YAML Front Matter で付与し、API 連携と同等の情報を持たせる。
 
 #### Dify 向け変換ルール例
 
@@ -1352,4 +1356,164 @@ flowchart TD
   - `hasExternalApi`: REST_CLIENT/JDBC/JPA などが含まれるか
 
 これにより、Dify 上でのフィルタリングやランキングに IR の構造情報を活用できる。
+
+### ソースコード全体をナレッジとして扱うためのレイヤー構造
+
+#### 目的
+
+- 単に IR 単位の概要だけでなく、**ソースコード全体をナレッジとして検索・参照・質問可能**にする。
+- 大量のソースをそのまま LLM に渡すのではなく、**段階的に構造化されたレイヤー**としてナレッジベースに登録する。
+
+#### レイヤー構成
+
+- **レイヤーA: 高レベル知識（IRベース概要ドキュメント）**
+  - 既存の `IR` と `IRDocumentExporter` によって生成される `group-*.md`。
+  - 「どのグループが何をしているか」「どの境界と話しているか」「どんな質問があるか」といった**意味レベルの知識**。
+  - Dify ナレッジベースにそのままアップロードすることで、グループ単位の Q&A を実現する。
+
+- **レイヤーB: 構造化コードインデックス**
+  - `Fact`（Structure/Invocation/Data/Boundary/Constraint）と `IR`、`CallGraph` を用いて、
+    - クラス・メソッド一覧
+    - 呼び出し関係（エントリーポイントからのフロー）
+    - 各クラスの所属グループ／関連エンティティ・境界
+  - を Markdown もしくは JSON 形式で出力する。
+  - これにより、「どのクラスがどの処理フローに属しているか」「このメソッドはどこから呼ばれているか」といった問いに答えやすくする。
+
+- **レイヤーC: コードスニペット（ソース断片）ドキュメント**
+  - `SourceLocation` を利用して、ソースコードを **クラス／メソッド単位の小さなチャンク**に切り出し、
+    - 対応する IR / Fact / グループ情報
+    - ファイルパス・行番号
+    - 短い自然言語サマリ（オプションで LLM 利用）
+    - 実際のコード（Markdown コードブロック）
+  - を 1 エンティティあたり 1 ドキュメントとして出力する。
+  - これをナレッジベースに登録することで、「この if 条件は何を意味しているか」「この SQL は何をしているか」といった**細かい質問**にも対応しやすくする。
+
+### 構造化コードインデックス（レイヤーB）設計
+
+#### 目的
+
+- システム全体のクラス・メソッド・フローを俯瞰できる「索引ドキュメント」を提供し、  
+  エンジニアが「どこからコードを読めば良いか」を素早く判断できるようにする。
+
+#### 入力
+
+- `Fact` 一覧（`JsonFileFactRepository`）
+- `IR` 一覧（`JsonFileIRRepository`）
+- `FactGroup` 一覧（グルーピング結果。必要に応じて再計算、もしくは別途永続化）
+- `CallGraph`（呼び出しグラフ）
+
+#### 出力
+
+- 代表的なフォーマット案:
+  - `docs/index/classes.md`
+    - 各クラスについて:
+      - パッケージ名、クラス名
+      - 所属グループ（`groupId` / `IR.name`）
+      - 推定コンポーネント種別（Controller/Service/Repository/DomainService/...）
+      - 主な境界（DB/REST/MQ 等）
+  - `docs/index/flows.md`
+    - エントリーポイント別（Controller/Listener/Scheduled/main）に、
+      - 「呼び出しフロー（Controller → Service → Repository → Boundary）」の順序付きリスト
+      - 関連する IR ドキュメント (`group-*.md`) へのリンク
+
+#### 実装コンポーネント案
+
+- `CodeIndexExporter`（application/usecase または infrastructure/exporter）
+  - 役割: Fact, IR, CallGraph から、クラス・フローの索引ドキュメントを生成する。
+  - 主要メソッド例:
+    - `void exportIndex(Path outputDir)`
+    - 内部で:
+      - `String renderClassIndex(List<Fact>, List<IR>)`
+      - `String renderFlowIndex(List<FactGroup>, CallGraph)`
+
+### コードスニペットドキュメント（レイヤーC）設計
+
+#### 目的
+
+- 「ソースコード全体」をナレッジとして扱うために、  
+  ソースを LLM が扱いやすいサイズのチャンク（クラス／メソッド単位）に分割し、  
+  各チャンクに構造情報と簡単な自然言語説明を付与してナレッジベースに登録する。
+
+#### 入力
+
+- `Fact` 一覧（特に `SourceLocation` と `FactType.CLASS` / メソッド関連 Fact）
+- 元の Java ソースファイル（`SourceLocation.filePath` 参照）
+- （オプション）対応する `IR` / `FactGroup`（コンテキスト付与用）
+
+#### 出力
+
+- 1 クラス or 1 メソッドあたり 1 ドキュメント（Markdown）。
+- ファイル命名例:
+  - クラス単位: `docs/snippets/Class-<FQCN>.md`
+  - メソッド単位: `docs/snippets/Method-<FQCN>#<methodName>.md`
+
+#### ドキュメント構成案
+
+- **タイトル**
+  - `# {クラス名}` または `# {クラス名}.{メソッド名}`
+- **メタデータ**
+  - ファイルパス: `SourceLocation.filePath`
+  - 行範囲: `SourceLocation.startLine`〜`endLine`
+  - 所属グループ: `groupId`, `IR.name`（存在する場合）
+  - コンポーネント種別: `ComponentType`, `SpringComponentType`
+  - 関連エンティティ／境界の有無（Data/Boundary Fact から集計）
+- **自然言語サマリ（オプション）**
+  - LLM を用いて「このクラス／メソッドの役割」を 2〜5 行で要約。
+  - 入力には IR 情報や Fact 情報（構造情報のみ）を渡し、ビジネス的な解釈は行っても Fact 自体は LLM で生成しない。
+- **コード本体**
+  - 対象クラス／メソッドのコードを Markdown のコードブロックとして埋め込む。
+  - 長さが極端に長い場合は抜粋＋「…省略…」とし、元ファイルパスと行番号でフルコードに誘導する。
+
+#### 実装コンポーネント案
+
+- `CodeSnippetExporter`（application/usecase または infrastructure/exporter）
+  - 役割: `SourceLocation` を元にソースファイルを読み、チャンク単位の Markdown を生成する。
+  - 主要メソッド例:
+    - `void exportAll(Path sourceRoot, Path outputDir)`
+    - `String renderClassSnippet(Fact classFact)`
+    - `String renderMethodSnippet(SourceLocation methodLocation)`
+- （オプション）LLM 連携クラス:
+  - `CodeSnippetLLMService`（`LLMServicePort` を内部利用）
+    - 役割: Fact/IR 情報からクラス／メソッド単位の短い要約文を生成する。
+
+### Dify ナレッジベースでの統合的な利用イメージ
+
+#### ナレッジソース
+
+- **IR ベース概要ドキュメント（レイヤーA）**
+  - `docs/group-*.md`
+- **構造化コードインデックス（レイヤーB）**
+  - `docs/index/classes.md`
+  - `docs/index/flows.md`
+- **コードスニペットドキュメント（レイヤーC）**
+  - `docs/snippets/*.md`
+
+#### メタデータ設計（例）
+
+- 共通メタデータ:
+  - `system`: システム名
+  - `groupId`: 関連する IR.groupId
+- スニペット専用メタデータ:
+  - `filePath`: ソースファイルパス
+  - `className`: クラス名（FQCN）
+  - `methodName`: メソッド名（クラスドキュメントの場合は空）
+  - `componentType`: ComponentType
+  - `boundaryTypes`: 関連する BoundaryType の集合
+
+これにより、Dify での検索・フィルタリング時に  
+「特定グループに属するクラスだけを対象に検索する」「Controller だけを対象に質問する」などの絞り込みが可能になる。
+
+#### 質問駆動の利用パターン
+
+- ユーザーの質問例:
+  - 「注文登録 API の処理の流れを教えて」
+  - 「OrderService の validate メソッドは何をチェックしているか」
+- Dify 上の想定フロー:
+  1. 質問にマッチする IR 概要（レイヤーA）やフロー（レイヤーB）、スニペット（レイヤーC）が検索される。
+  2. 回答文の中で、関連する `group-*.md` や `flows.md`、`snippets/*.md` を参照しながら説明する。
+  3. 必要に応じて、IR.questions を用いて「さらに確認すべき点」も提示する。
+
+このレイヤー構造とエクスポータ設計により、  
+ソースコード全体をナレッジとして扱いつつ、「全体像の理解」「処理フローの追跡」「個々の実装詳細の確認」を  
+段階的かつ対話的に行えるようにする。
 

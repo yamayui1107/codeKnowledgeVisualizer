@@ -41,14 +41,22 @@ public class IRDocumentExporter {
 
     private final IRRepository irRepository;
     private final FactRepository factRepository;
+    private final IRDocumentationLLMService irDocumentationLLMService;
 
-    public IRDocumentExporter(IRRepository irRepository, FactRepository factRepository) {
+    public IRDocumentExporter(
+            IRRepository irRepository,
+            FactRepository factRepository,
+            Optional<IRDocumentationLLMService> irDocumentationLLMService) {
         this.irRepository = irRepository;
         this.factRepository = factRepository;
+        this.irDocumentationLLMService = irDocumentationLLMService.orElse(null);
     }
 
     /**
-     * すべての IR を指定ディレクトリに Markdown としてエクスポートする。
+     * すべての IR を指定ディレクトリ配下に Markdown としてエクスポートする。
+     *
+     * 実際の出力先は <code>outputDir/groups</code> 配下の
+     * <code>group-<groupId>.md</code> とする。
      */
     public void exportAll(Path outputDir) throws IOException {
         List<IR> all = irRepository.findAll();
@@ -56,12 +64,17 @@ public class IRDocumentExporter {
             log.info("No IRs found. Nothing to export.");
             return;
         }
-        Files.createDirectories(outputDir);
+
+        Path groupsDir = outputDir.resolve("groups");
+        Files.createDirectories(groupsDir);
 
         for (IR ir : all) {
             String markdown = renderMarkdown(ir);
+            if (irDocumentationLLMService != null) {
+                markdown = irDocumentationLLMService.formatIrDocument(ir, markdown);
+            }
             String fileName = "group-" + ir.getGroupId() + ".md";
-            Path target = outputDir.resolve(fileName);
+            Path target = groupsDir.resolve(fileName);
             Files.writeString(target, markdown);
             log.info("Exported IR document: {}", target.toAbsolutePath());
         }
@@ -246,5 +259,6 @@ public class IRDocumentExporter {
         return file + " :: " + clazz + "#" + method + lines;
     }
 }
+
 
 

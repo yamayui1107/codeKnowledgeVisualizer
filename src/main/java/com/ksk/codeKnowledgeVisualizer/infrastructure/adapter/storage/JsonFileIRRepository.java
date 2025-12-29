@@ -16,6 +16,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.ksk.codeKnowledgeVisualizer.domain.entity.IR;
 import com.ksk.codeKnowledgeVisualizer.domain.repository.IRRepository;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -30,8 +31,23 @@ public class JsonFileIRRepository implements IRRepository {
 
     private final Map<String, IR> cache = new ConcurrentHashMap<>();
 
-    public JsonFileIRRepository(@Value("${storage.ir.path:irs.json}") String path) {
-        this.storagePath = Path.of(path);
+    /**
+     * docs.root-dir プロパティ（デフォルト: "docs"）を基準に
+     * 解析結果 JSON を docs.root-dir/data/irs.json に保存する。
+     * <p>
+     * Spring から利用されるコンストラクタ。
+     * </p>
+     */
+    @Autowired
+    public JsonFileIRRepository(@Value("${docs.root-dir:docs}") String docsRootDir) {
+        this(Path.of(docsRootDir, "data", "irs.json"));
+    }
+
+    /**
+     * テストなどで任意のパスに保存したい場合に利用するコンストラクタ。
+     */
+    public JsonFileIRRepository(Path storagePath) {
+        this.storagePath = storagePath;
         this.objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
         loadAll();
     }
